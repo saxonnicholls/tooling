@@ -58,6 +58,23 @@ These are the principles behind every rule below. When a rule is unclear, these 
 - Randomness by stream or by index, so a seed reproduces on every machine.
 - Fixed-size forms (sizes known at compile time, bounded loops, no recursion) where hardware synthesis may want them.
 
+**Composable and decoupled: a component says what happened, and does not know who listens.**
+- **Events are types.** A component that changes state announces each change as a plain value of its own type
+  (`transaction_signed`, `family_status_changed`), carrying the exact state before and after. Never a string, an
+  integer code or a callback that names its consumer.
+- **Any number of listeners.** The ledger is never the only one: notifications, audit, reconciliation, a cache and a
+  test all listen to the same event. Adding a listener changes no line of the component that announces.
+- **The mechanism is the caller's.** A library takes a listener as a type (anything callable with the events it wants)
+  and stays free of the machinery; the application connects it to signals and slots (ts-moveables), a durable bus or a
+  queue. A listener that handles only some events is given only those, decided at compile time.
+- **One vocabulary for state.** States are values with a stated transition table (core's `fsm`), and anything that is
+  a movement of money maps its own states to core's `fsm::lifecycle_state`, so every listener reads one language.
+- **Durable where it matters.** A signal lives in one process. What must never be lost (a ledger entry, a signed
+  transaction) is recorded durably before it is announced; listeners that can recompute their view need only the
+  announcement.
+- **Small parts that compose.** A component does one thing behind a narrow interface and is given its collaborators
+  (a signer, a connection, a store, a listener) as arguments; it never reaches for them, and never for a global.
+
 **Clean, idiomatic, short.**
 - Modern standard C++ (C++20), header-only where possible, standard library first.
 - The shortest correct implementation; readable headers and fast compiles over completeness.
