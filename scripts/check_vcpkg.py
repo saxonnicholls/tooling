@@ -31,6 +31,8 @@
 #
 #  vcpkg itself is the one version below (VCPKG_TAG), cloned once into $SNICHOLLS_CACHE_DIR (default
 #  ~/.cache/snicholls) and shared by every build on the machine; $SNICHOLLS_VCPKG_ROOT names another checkout.
+#  The port's and the consumer's vcpkg.json must be in vcpkg's own format (vcpkg format-manifest), which the
+#  registry's x-add-version requires.
 #  Each run uses its own build, package and install trees under --build-dir and no binary cache, since vcpkg
 #  hashes the port and not the working tree it builds.
 #
@@ -162,11 +164,30 @@ def vcpkg_root():
     return root
 
 
-def build_consumer(root, ports, consumer, build_dir, cxx_compiler):
+def unformatted(vcpkg, work, root, manifests):
+    """The manifests vcpkg would rewrite: a registry's x-add-version refuses them, so a release would fail."""
+    found = []
+    tool = os.path.join(vcpkg, "vcpkg.exe" if WINDOWS else "vcpkg")
+    for rel in manifests:
+        copy = os.path.join(work, "format", rel.replace("/", "_"))
+        os.makedirs(os.path.dirname(copy), exist_ok=True)
+        shutil.copyfile(os.path.join(root, rel), copy)
+        run([tool, "format-manifest", copy], env=dict(os.environ, VCPKG_DISABLE_METRICS="1"))
+        with open(os.path.join(root, rel), encoding="utf-8") as a, open(copy, encoding="utf-8") as b:
+            if a.read().replace("\r\n", "\n") != b.read().replace("\r\n", "\n"):
+                found.append(rel)
+    return found
+
+
+def build_consumer(root, ports, consumer, build_dir, cxx_compiler, port):
     vcpkg = vcpkg_root()
     work = os.path.join(os.path.abspath(build_dir), "check_vcpkg")
     shutil.rmtree(work, ignore_errors=True)   # vcpkg_installed would otherwise be taken as current
     os.makedirs(work)
+    bad = unformatted(vcpkg, work, root, ["%s/%s/vcpkg.json" % (ports, port), "%s/vcpkg.json" % consumer])
+    if bad:
+        raise Problem("not in vcpkg's format (the registry refuses it): %s; run vcpkg format-manifest on each"
+                      % ", ".join(bad))
     options = ["--binarysource=clear",
                "--x-buildtrees-root=" + os.path.join(work, "buildtrees"),
                "--x-packages-root=" + os.path.join(work, "packages")]
@@ -203,7 +224,7 @@ def main(argv=None):
                 print("%s: %s" % (TOOL, p))
             return 1
         if not args.static_only:
-            build_consumer(root, ports, consumer, args.build_dir, args.cxx_compiler)
+            build_consumer(root, ports, consumer, args.build_dir, args.cxx_compiler, port)
     except tooling_conf.ConfigError as e:
         print("%s: %s" % (TOOL, e))
         return 2

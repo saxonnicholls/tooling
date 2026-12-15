@@ -1316,5 +1316,54 @@ class VcpkgStaticTest(Fixture):
         self.assertIn("version 1.2.4, but CMakeLists.txt's project is 1.2.3", out)
 
 
+class VcpkgRegistryTest(Fixture):
+    """vcpkg_registry.py: the release's archive SHA512 goes into the registry's copy of the portfile, once."""
+
+    def test_the_one_placeholder_is_filled(self):
+        import vcpkg_registry
+        text = vcpkg_registry.fill_sha512('vcpkg_from_github(REPO a/b REF "v${VERSION}" SHA512 0)', "ab" * 64)
+        self.assertIn("SHA512 " + "ab" * 64, text)
+
+    def test_a_portfile_without_the_placeholder_is_refused(self):
+        import vcpkg_registry
+        with self.assertRaises(vcpkg_registry.Problem):
+            vcpkg_registry.fill_sha512('vcpkg_from_github(REPO a/b REF "v${VERSION}" SHA512 1234)', "ab" * 64)
+
+    @unittest.skipUnless(os.environ.get("SNICHOLLS_TOOLING_VCPKG_TESTS"),
+                         "set SNICHOLLS_TOOLING_VCPKG_TESTS=1: fetches vcpkg on its first run")
+    def test_a_release_reaches_a_registry_in_two_commits(self):
+        def git(cwd, *args):
+            subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=cwd,
+                           check=True, capture_output=True)
+        git(self.root, "init", "-q")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-qm", "the fixture")
+        git(self.root, "tag", "v1.2.3")
+        archive = os.path.join(self.tmp, "release.tar.gz")
+        with open(archive, "wb") as f:
+            subprocess.run(["git", "archive", "--format=tar.gz", "v1.2.3"], cwd=self.root, check=True, stdout=f)
+        registry = os.path.join(self.tmp, "registry")
+        os.makedirs(os.path.join(registry, "versions"))
+        os.makedirs(os.path.join(registry, "ports"))
+        with open(os.path.join(registry, "versions", "baseline.json"), "w") as f:
+            f.write('{\n  "default": {}\n}\n')
+        git(registry, "init", "-q")
+        git(registry, "add", "-A")
+        git(registry, "commit", "-qm", "empty")
+        p = subprocess.run([sys.executable, os.path.join(TOOLING, "scripts", "vcpkg_registry.py"), "add", "--root",
+                            self.root, "--registry", registry, "--tag", "v1.2.3", "--archive", archive],
+                           capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        with open(os.path.join(registry, "versions", "baseline.json")) as f:
+            self.assertIn('"baseline": "1.2.3"', f.read())
+        with open(os.path.join(registry, "ports", "snicholls-fixture", "portfile.cmake")) as f:
+            self.assertNotRegex(f.read(), r"SHA512\s+0\b")
+
+    def test_a_tag_that_is_not_the_ports_version_is_refused(self):
+        p = subprocess.run([sys.executable, os.path.join(TOOLING, "scripts", "vcpkg_registry.py"), "add", "--root",
+                            self.root, "--registry", self.tmp, "--tag", "v1.2"], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 2, p.stdout + p.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

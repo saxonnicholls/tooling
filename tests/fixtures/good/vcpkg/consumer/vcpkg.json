@@ -1,1 +1,7 @@
-{ "name": "snicholls-fixture-consumer", "version": "0", "dependencies": [ "snicholls-fixture" ] }
+{
+  "name": "snicholls-fixture-consumer",
+  "version": "0",
+  "dependencies": [
+    "snicholls-fixture"
+  ]
+}

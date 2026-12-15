@@ -328,6 +328,7 @@ them as CTests with the label `boundary`.
     python3 third_party/tooling/scripts/check_pins.py [--release] [--offline]   # --release: or RELEASE_TAG
     python3 third_party/tooling/scripts/single_include.py [--check]
     python3 third_party/tooling/scripts/check_vcpkg.py --build-dir <dir> | --static-only
+    python3 third_party/tooling/scripts/vcpkg_registry.py add --registry <checkout> --tag vX.Y.Z [--archive <file>]
 
 - **`check_mirror.py`** (STANDARDS section 4):
   - every header has its test, and every public header its demo;
@@ -354,7 +355,12 @@ them as CTests with the label `boundary`.
   `~/.cache/snicholls`; `$SNICHOLLS_VCPKG_ROOT` names another checkout) and builds the consumer on it, in fresh
   trees under `--build-dir` and with no binary cache. The first run on a machine takes about a minute and a half;
   later ones a few seconds. `snicholls_tooling_add_checks(VCPKG)` runs it as the CTest `check.vcpkg` (labels
-  `boundary` and `vcpkg`).
+  `boundary` and `vcpkg`). The port's and the consumer's `vcpkg.json` must be in vcpkg's own format (`vcpkg
+  format-manifest`), which the registry requires.
+- **`vcpkg_registry.py add`** (section 2), after a release: copies the port as it is at the tag into a registry
+  checkout, with the SHA512 of the tag's archive in place of the portfile's `SHA512 0`, and runs `vcpkg
+  x-add-version`; two commits, not pushed. For a private repository, `--archive` gives the archive as a file
+  (`https://github.com/<REPO>/archive/<tag>.tar.gz`, fetched with the credentials that clone it).
 - **`single_include.py`** (section 2): without `--check` it writes every `single_include.<name>` file, into
   `single_include_dir` or `--out <dir>`. With `--check` it writes nothing and fails when a header under
   `include_root` is in no single include and not opted out, or when an opted-out header is included anyway. Headers
