@@ -1352,7 +1352,9 @@ class VcpkgRegistryTest(Fixture):
         git(registry, "commit", "-qm", "empty")
         p = subprocess.run([sys.executable, os.path.join(TOOLING, "scripts", "vcpkg_registry.py"), "add", "--root",
                             self.root, "--registry", registry, "--tag", "v1.2.3", "--archive", archive],
-                           capture_output=True, text=True)
+                           capture_output=True, text=True,
+                           env=dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                                    GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com"))
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         with open(os.path.join(registry, "versions", "baseline.json")) as f:
             self.assertIn('"baseline": "1.2.3"', f.read())
