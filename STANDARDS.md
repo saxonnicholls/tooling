@@ -160,6 +160,18 @@ These are the principles behind every rule below. When a rule is unclear, these 
     from the tagged commit, compiles it alone and attaches it to the GitHub release. The download is that release,
     exactly. For an unreleased commit, `make single-include` writes it locally.
 
+- **Every library can be taken with vcpkg, and its port is never broken.**
+  - The port lives in the repository, `vcpkg/ports/<port>/` (`vcpkg.json`, `portfile.cmake`), beside a small
+    consumer, `vcpkg/consumer/`, that depends on it and does `find_package()`. The portfile builds the working tree
+    when it is in the repository, and the release tag (`REF "v${VERSION}"`) when it is copied into a registry.
+  - **The installed package stands alone.** Its config finds what it needs (`find_dependency`), and never copies
+    another library's headers into its own install.
+  - **Every build proves it.** The CTest `check.vcpkg` installs the port from the working tree with the pinned vcpkg
+    and builds the consumer on it; CI's checks job checks the files (`check_vcpkg.py --static-only`), and the
+    port's version against `project(... VERSION)`.
+  - **Every release reaches the family registry**, which pins each library at the family's one version.
+  - This is how others take the libraries. Within the family, pins stay submodules at tags, as above.
+
 ### One version of each library, or it does not build
 
 A build has exactly one version of each library. Two would compile and link without a word, and disagree at run

@@ -243,5 +243,41 @@ class OneVersionTest(unittest.TestCase):
         self.assertIn("the version is not x.y.z", out)
 
 
+@unittest.skipUnless(CMAKE and os.environ.get("SNICHOLLS_TOOLING_VCPKG_TESTS"),
+                     "set SNICHOLLS_TOOLING_VCPKG_TESTS=1: fetches vcpkg on its first run")
+class VcpkgCheckTest(Fixture):
+    """check.vcpkg: the fixture's port installs from the working tree and the consumer builds on it; an installed
+    package that does not stand alone fails."""
+
+    def setUp(self):
+        super().setUp()
+        self.build = os.path.join(self.tmp, "build")
+
+    def ctest(self):
+        p = subprocess.run([CMAKE, "-S", self.root, "-B", self.build, *GENERATOR, "-DSNICHOLLS_TOOLING_ROOT=" + TOOLING,
+                            "-DSNICHOLLS_FIXTURE_VCPKG_CHECK=ON"], capture_output=True, text=True)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        return subprocess.run(["ctest", "--test-dir", self.build, "-R", "^check\\.vcpkg$", "--output-on-failure"],
+                              capture_output=True, text=True)
+
+    def link_tooling(self):
+        # the port configures the fixture as vcpkg sees it, from its own tree, so tooling is where the fixture pins it
+        os.makedirs(self.path("third_party"))
+        os.symlink(TOOLING, self.path("third_party/tooling"))
+
+    def test_the_port_installs_and_the_consumer_builds(self):
+        self.link_tooling()
+        p = self.ctest()
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.assertIn("check.vcpkg", p.stdout)
+
+    def test_an_install_without_the_headers_fails(self):
+        self.link_tooling()
+        self.edit("CMakeLists.txt", 'install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/include/ DESTINATION '
+                  '${CMAKE_INSTALL_INCLUDEDIR}\n        FILES_MATCHING PATTERN "*.hpp")\n', "")
+        p = self.ctest()
+        self.assertNotEqual(p.returncode, 0, p.stdout + p.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

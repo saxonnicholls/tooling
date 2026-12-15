@@ -1267,5 +1267,54 @@ class DerivedImagePlanTest(GatePlan):
         self.assertIn("+", self.configs()["gcc-asan"][0])
 
 
+class VcpkgStaticTest(Fixture):
+    """check_vcpkg.py --static-only: the port and the consumer are where tooling.conf says, and agree."""
+
+    PORT = "vcpkg/ports/snicholls-fixture"
+
+    def check(self):
+        return self.run_check("vcpkg", "--static-only")
+
+    def test_the_good_fixture_passes(self):
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+
+    def test_a_missing_portfile_fails(self):
+        self.remove(self.PORT + "/portfile.cmake")
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn(self.PORT + "/portfile.cmake does not exist", out)
+
+    def test_a_port_of_another_name_fails(self):
+        self.edit(self.PORT + "/vcpkg.json", '"name": "snicholls-fixture"', '"name": "fixture"')
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("name is 'fixture', not 'snicholls-fixture'", out)
+
+    def test_a_port_not_fetched_by_its_tag_fails(self):
+        self.edit(self.PORT + "/portfile.cmake", 'REF "v${VERSION}"', "REF main")
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn('REF "v${VERSION}"', out)
+
+    def test_a_consumer_without_the_port_fails(self):
+        self.edit("vcpkg/consumer/vcpkg.json", '"snicholls-fixture"', '"fmt"')
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("does not depend on snicholls-fixture", out)
+
+    def test_no_port_name_is_a_configuration_error(self):
+        self.edit("tooling.conf", "vcpkg_port     = snicholls-fixture\n", "")
+        code, out = self.check()
+        self.assertEqual(code, 2, out)
+        self.assertIn("'vcpkg_port' is required", out)
+
+    def test_a_port_at_another_version_fails(self):
+        self.edit(self.PORT + "/vcpkg.json", '"version": "1.2.3"', '"version": "1.2.4"')
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn("version 1.2.4, but CMakeLists.txt's project is 1.2.3", out)
+
+
 if __name__ == "__main__":
     unittest.main()

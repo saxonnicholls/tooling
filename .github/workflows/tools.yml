@@ -30,6 +30,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: The checks, the CMake module, tooling.mk, the workflows and the gate's plan
+        env:
+          SNICHOLLS_TOOLING_VCPKG_TESTS: "1"   # check.vcpkg against the fixture: fetches vcpkg
         run: python3 -m unittest discover -s tests -v
       - name: shellcheck
         if: runner.os == 'Linux'

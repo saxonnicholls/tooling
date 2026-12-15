@@ -1,0 +1,10 @@
+{
+  "name": "snicholls-fixture",
+  "version": "1.2.3",
+  "description": "snicholls-tooling's test fixture, a header-only library in the family's shape.",
+  "license": "MIT",
+  "dependencies": [
+    { "name": "vcpkg-cmake", "host": true },
+    { "name": "vcpkg-cmake-config", "host": true }
+  ]
+}

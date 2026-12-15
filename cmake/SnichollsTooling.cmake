@@ -36,10 +36,12 @@
 #  changes) and defines an OBJECT library <target> with one translation unit per file, which includes it with no
 #  other include directory: it proves the file self-contained. single_include.py --check proves it complete.
 #
-#  snicholls_tooling_add_checks([MIRROR] [VERSION] [INTERFACES] [PINS] [SINGLE_INCLUDE] [LABELS <label>...]
-#                               [CONFIG <tooling.conf>])
-#  adds the named checks (default all five) as CTests check.mirror, check.version, check.interfaces, check.pins
-#  and check.single_include. check.pins is reported skipped where the sources are in no git work tree (the gate's
+#  snicholls_tooling_add_checks([MIRROR] [VERSION] [INTERFACES] [PINS] [SINGLE_INCLUDE] [VCPKG]
+#                               [LABELS <label>...] [CONFIG <tooling.conf>])
+#  adds the named checks (default the first five) as CTests check.mirror, check.version, check.interfaces,
+#  check.pins and check.single_include. VCPKG, named only, adds check.vcpkg (labels also vcpkg): the repository's
+#  port, installed from the working tree by a pinned vcpkg, and a consumer built on it (check_vcpkg.py). Its first
+#  run on a machine fetches vcpkg. check.pins is reported skipped where the sources are in no git work tree (the gate's
 #  snapshot), since there are no pins to read there.
 #
 #  One version of each library: snicholls_library_begin(), snicholls_require() and snicholls_assert_single_versions(),
@@ -148,7 +150,7 @@ function(snicholls_header_check target)
 endfunction()
 
 function(snicholls_tooling_add_checks)
-    cmake_parse_arguments(PARSE_ARGV 0 arg "MIRROR;VERSION;INTERFACES;PINS;SINGLE_INCLUDE" "CONFIG" "LABELS")
+    cmake_parse_arguments(PARSE_ARGV 0 arg "MIRROR;VERSION;INTERFACES;PINS;SINGLE_INCLUDE;VCPKG" "CONFIG" "LABELS")
     if(NOT arg_CONFIG)
         set(arg_CONFIG "${CMAKE_CURRENT_SOURCE_DIR}/tooling.conf")
     endif()
@@ -156,7 +158,7 @@ function(snicholls_tooling_add_checks)
         set(arg_LABELS boundary)
     endif()
     set(_checks)
-    foreach(_check IN ITEMS MIRROR VERSION INTERFACES PINS SINGLE_INCLUDE)
+    foreach(_check IN ITEMS MIRROR VERSION INTERFACES PINS SINGLE_INCLUDE VCPKG)
         if(arg_${_check})
             list(APPEND _checks ${_check})
         endif()
@@ -171,6 +173,12 @@ function(snicholls_tooling_add_checks)
         if(_name STREQUAL "single_include")
             set(_script single_include.py)
             set(_extra --check)
+        elseif(_name STREQUAL "vcpkg")
+            set(_script check_vcpkg.py)
+            set(_extra --build-dir "${CMAKE_CURRENT_BINARY_DIR}")
+            if(NOT MSVC)
+                list(APPEND _extra --cxx-compiler "${CMAKE_CXX_COMPILER}")
+            endif()
         else()
             set(_script check_${_name}.py)
             set(_extra)
@@ -181,6 +189,8 @@ function(snicholls_tooling_add_checks)
         set_tests_properties(check.${_name} PROPERTIES LABELS "${arg_LABELS}")
         if(_name STREQUAL "pins")
             set_tests_properties(check.pins PROPERTIES SKIP_RETURN_CODE 77)
+        elseif(_name STREQUAL "vcpkg")
+            set_tests_properties(check.vcpkg PROPERTIES LABELS "${arg_LABELS};vcpkg" TIMEOUT 1800)
         endif()
     endforeach()
 endfunction()

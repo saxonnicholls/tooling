@@ -148,6 +148,8 @@ spaces and are not quoted. Flags are `yes` or `no`. A key appears once. Python, 
 | `single_include.<name>` | single include | the umbrella header as it is included (`snicholls/core/core.hpp`), flattened into `<name>.hpp`; at least one (required) |
 | `single_include_dir` | single include | where `make single-include` writes, default `single_include` (git-ignored but for its README) |
 | `single_include_inline` | single include | the include directories whose headers are expanded (default `include_dir`); add each pinned library's, e.g. `include third_party/core/include` |
+| `vcpkg_port` | vcpkg | the port's name, e.g. `snicholls-core`; required by `check_vcpkg.py` |
+| `vcpkg_ports`, `vcpkg_consumer` | vcpkg | the overlay ports directory and the consumer project (default `vcpkg/ports`, `vcpkg/consumer`) |
 | `single_include_opt_in` | single include | headers under `include_root` left out on purpose, e.g. one that links a third party |
 
 ## The gate: `scripts/test_ubuntu.sh`
@@ -325,6 +327,7 @@ them as CTests with the label `boundary`.
     python3 third_party/tooling/scripts/check_interfaces.py
     python3 third_party/tooling/scripts/check_pins.py [--release] [--offline]   # --release: or RELEASE_TAG
     python3 third_party/tooling/scripts/single_include.py [--check]
+    python3 third_party/tooling/scripts/check_vcpkg.py --build-dir <dir> | --static-only
 
 - **`check_mirror.py`** (STANDARDS section 4):
   - every header has its test, and every public header its demo;
@@ -345,6 +348,13 @@ them as CTests with the label `boundary`.
   - a header in `interfaces/` with no pure virtual class (an adapter, the reference implementation, the conformance
     kit) is support and needs no twin.
 
+- **`check_vcpkg.py`** (section 2): the port in `vcpkg/ports/<vcpkg_port>/` is named as configured, has the version
+  of `project(... VERSION)` and fetches its release by `REF "v${VERSION}"`, and `vcpkg/consumer/` depends on it. Without `--static-only` it then installs the
+  port from the working tree with the pinned vcpkg (`VCPKG_TAG`, cloned once into `$SNICHOLLS_CACHE_DIR`, default
+  `~/.cache/snicholls`; `$SNICHOLLS_VCPKG_ROOT` names another checkout) and builds the consumer on it, in fresh
+  trees under `--build-dir` and with no binary cache. The first run on a machine takes about a minute and a half;
+  later ones a few seconds. `snicholls_tooling_add_checks(VCPKG)` runs it as the CTest `check.vcpkg` (labels
+  `boundary` and `vcpkg`).
 - **`single_include.py`** (section 2): without `--check` it writes every `single_include.<name>` file, into
   `single_include_dir` or `--out <dir>`. With `--check` it writes nothing and fails when a header under
   `include_root` is in no single include and not opted out, or when an opted-out header is included anyway. Headers

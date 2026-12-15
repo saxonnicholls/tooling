@@ -1,0 +1,4 @@
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/snicholls_fixtureTargets.cmake")
+check_required_components(snicholls_fixture)
