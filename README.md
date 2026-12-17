@@ -151,6 +151,10 @@ spaces and are not quoted. Flags are `yes` or `no`. A key appears once. Python, 
 | `vcpkg_port` | vcpkg | the port's name, e.g. `snicholls-core`; required by `check_vcpkg.py` |
 | `vcpkg_ports`, `vcpkg_consumer` | vcpkg | the overlay ports directory and the consumer project (default `vcpkg/ports`, `vcpkg/consumer`) |
 | `single_include_opt_in` | single include | headers under `include_root` left out on purpose, e.g. one that links a third party |
+| `changed.include_path` | incremental | the directories quoted and angled includes resolve under, after the including file's own (default `include_dir`) |
+| `changed.all` | incremental | paths under the scanned directories whose change runs everything anyway, e.g. `tests/fixtures` |
+| `changed.line_only.<label>` | incremental | `<path> <regex>`: a file that reaches nothing when every changed line matches, e.g. a test's registration |
+| `changed.workflow` | incremental | the workflow whose last green run on `main` is the base (default `ci.yml`) |
 
 ## The gate: `scripts/test_ubuntu.sh`
 
@@ -315,6 +319,46 @@ A reusable workflow (`on: workflow_call`) that is a library's whole CI. Every le
   so CI and `make ubuntu` agree, and `image`, `setup` and `env` apply to both. macOS and Windows build natively,
   with `cmake` and `env` from `tooling.conf`.
 - **Submodules** are checked out recursively in every job; the actions are pinned by commit SHA.
+
+## Incremental CI: `scripts/changed_since_green.py`
+
+A change runs the tests, demos and benchmarks it can reach, and no others; everything runs on a major release, every
+night, and on request. One rule for the whole family:
+
+| When | Runs | Compared with |
+|---|---|---|
+| a push to `main`, a pull request | what the change reaches | the last green run of `changed.workflow` on `main`; a pull request, its merge base |
+| a minor or patch release tag (`vX.Y.Z`, `Y` or `Z` not 0) | what the release reaches | the previous release tag |
+| a major release tag (`vX.0.0`), the nightly schedule, `workflow_dispatch` with `full`, `[ci full]` in the commit message | everything | |
+
+The script prints `ALL`, nothing, or a `;`-separated list of repository paths: every header under `include_dir`
+that changed or includes (directly or not) a changed file, and every `.cpp` under `tests_dir`, `demos_dir` and
+`benchmarks_dir` that changed or includes one. Includes resolve as the compiler resolves them: beside the including
+file, then under `changed.include_path`. It reads the `#include` lines and needs no compiler, so it takes
+milliseconds; a header included only under an `#if` counts as included, which selects more, never less.
+
+- **Everything runs** when a change reaches beyond those directories (the build, scripts, the CI, `third_party`,
+  a non-source file among the tests), or touches `changed.all`.
+- **Nothing runs** for documentation (`*.md`), for the release's version line alone in `CMakeLists.txt` or
+  `vcpkg/ports/*/vcpkg.json`, or for a `changed.line_only` file whose every changed line matches.
+- **Locally**, without `--to`, uncommitted and untracked files count: `--explain` shows the base and the selection.
+- **In a workflow**, `--ci` chooses from `GITHUB_EVENT_NAME`, `GITHUB_REF` and the head commit's message, and needs
+  the history (`fetch-depth: 0`) and `GH_TOKEN` for the last green run:
+
+```yaml
+on:
+  push: { branches: [ main ], tags: [ 'v*' ] }
+  pull_request:
+  schedule: [ { cron: '17 3 * * *' } ]                 # the nightly full run
+  workflow_dispatch: { inputs: { full: { type: boolean, default: false } } }
+...
+      - id: changed
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: echo "paths=$(python3 third_party/tooling/scripts/changed_since_green.py --ci --explain ${{ inputs.full && '--full' || '' }})" >> "$GITHUB_OUTPUT"
+```
+
+What a repository does with the list is its own: core filters its CMake targets with it, ts-moveables its test
+suites and its make targets.
 
 ## The checks
 
